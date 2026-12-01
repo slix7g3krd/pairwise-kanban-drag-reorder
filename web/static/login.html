@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>统一登录 · 密码管理器自动填充六项修复演示</title>
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+
+  <!--
+    事故 1 的现场：页头有一个“站内搜索”框。它在语义上绝不是凭据字段，
+    因此：
+      * 外层 form 标注 data-purpose="search" / autocomplete="off"；
+      * 输入框 name="q"、type="search"、autocomplete="off"、
+        data-semantic="search"，并带 ARIA 联想契约；
+      * 联想下拉限制在搜索容器内、max-height + 内部滚动，
+        且 Escape / 外部点击 / 选中后立即关闭，不会长期遮住登录按钮。
+  -->
+  <header class="site-header">
+    <div class="brand">Portal<span>.example</span></div>
+
+    <form class="search-form" id="site-search" role="search"
+          data-purpose="search" autocomplete="off" action="/search" method="get">
+      <label class="visually-hidden" for="search-q">站内搜索</label>
+      <div class="search-box">
+        <input id="search-q" name="q" type="search"
+               class="search-input"
+               placeholder="搜索文档、卡片…"
+               autocomplete="off" autocapitalize="off" autocorrect="off"
+               spellcheck="false"
+               role="searchbox" aria-autocomplete="list"
+               aria-controls="search-suggestions" aria-expanded="false"
+               data-semantic="search">
+        <ul id="search-suggestions" class="suggest-dropdown" role="listbox"
+            aria-label="搜索联想" hidden></ul>
+      </div>
+      <button type="submit" class="search-btn">搜索</button>
+    </form>
+  </header>
+
+  <main class="auth-layout">
+
+    <!--
+      事故 4：同一域名 portal.example.com 下的两个子应用，各自独立表单。
+      每个表单有稳定 form_id（作用域标识），字段用 autocomplete 的
+      section-<app> 令牌声明所属子应用，填充路由按表单标识隔离。
+    -->
+    <section class="auth-card" id="app-a-card" data-app="app-a"
+             aria-labelledby="app-a-title">
+      <h1 id="app-a-title">应用 A · 看板</h1>
+      <p class="sub">同域名子应用 <code>/app-a/login</code> · form_id
+        <code>app-a-login</code></p>
+
+      <form class="login-form" id="form-app-a" data-form-id="app-a-login"
+            data-app="app-a" action="/api/login" method="post" novalidate>
+        <div class="field">
+          <label for="app-a-username">用户名 / 邮箱</label>
+          <input id="app-a-username" name="username" type="text"
+                 autocomplete="section-app-a username"
+                 data-semantic="username" data-form-id="app-a-login"
+                 placeholder="demo@example.com" required>
+        </div>
+        <div class="field">
+          <label for="app-a-password">密码</label>
+          <input id="app-a-password" name="password" type="password"
+                 autocomplete="section-app-a current-password"
+                 data-semantic="password" data-form-id="app-a-login"
+                 placeholder="kanban-demo-2026" required>
+        </div>
+        <button class="submit-btn" id="app-a-submit" type="submit">
+          登录应用 A
+        </button>
+        <p class="form-msg" id="app-a-msg" role="alert" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="auth-card" id="app-b-card" data-app="app-b"
+             aria-labelledby="app-b-title">
+      <h1 id="app-b-title">应用 B · 工作台</h1>
+      <p class="sub">同域名子应用 <code>/app-b/login</code> · form_id
+        <code>app-b-login</code></p>
+
+      <form class="login-form" id="form-app-b" data-form-id="app-b-login"
+            data-app="app-b" action="/api/login" method="post" novalidate>
+        <div class="field">
+          <label for="app-b-username">用户名 / 邮箱</label>
+          <input id="app-b-username" name="username" type="text"
+                 autocomplete="section-app-b username"
+                 data-semantic="username" data-form-id="app-b-login"
+                 placeholder="demo@example.com" required>
+        </div>
+        <div class="field">
+          <label for="app-b-password">密码</label>
+          <input id="app-b-password" name="password" type="password"
+                 autocomplete="section-app-b current-password"
+                 data-semantic="password" data-form-id="app-b-login"
+                 placeholder="workbench-demo-2026" required>
+        </div>
+        <button class="submit-btn" id="app-b-submit" type="submit">
+          登录应用 B
+        </button>
+        <p class="form-msg" id="app-b-msg" role="alert" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- 演示控制台：模拟密码管理器事件、移动键盘与五项事故复现 -->
+    <section class="demo-console" aria-labelledby="console-title">
+      <h2 id="console-title">修复验证控制台</h2>
+      <p class="console-hint">
+        演示账号：A 应用 <code>demo@example.com / kanban-demo-2026</code>；
+        B 应用 <code>demo@example.com / workbench-demo-2026</code>。
+        由 <code>python3 -m web.serve_login</code> 提供真实鉴权 API；
+        直接打开本文件时使用内置模拟鉴权。
+      </p>
+      <div class="btn-grid">
+        <button type="button" id="btn-fill-a">模拟 PM 填充 A</button>
+        <button type="button" id="btn-fill-b">模拟 PM 填充 B</button>
+        <button type="button" id="btn-cross">模拟跨应用串填（应被拒）</button>
+        <button type="button" id="btn-timeline">回放早填充/水合时序</button>
+        <button type="button" id="btn-story3-bad">事故3：改坏密码后提交（应不保存）</button>
+        <button type="button" id="btn-story3-good">改正密码后提交（成功才保存）</button>
+        <button type="button" id="btn-keyboard">模拟移动端键盘弹起</button>
+        <button type="button" id="btn-selfcheck" class="primary">运行六项自检</button>
+      </div>
+      <label class="mock-mode">鉴权模拟（无服务器时生效）：
+        <select id="mock-auth-mode">
+          <option value="auto">按演示账号校验</option>
+          <option value="force-success">强制成功</option>
+          <option value="force-fail">强制失败</option>
+        </select>
+      </label>
+
+      <div class="console-panels">
+        <div class="log-panel">
+          <h3>事件日志</h3>
+          <ul id="event-log" class="event-log" aria-live="polite"></ul>
+        </div>
+        <div class="vault-panel">
+          <h3>已保存凭据（仅提交成功）</h3>
+          <ul id="vault-list" class="vault-list"><li class="empty">尚无凭据保存</li></ul>
+        </div>
+      </div>
+      <pre id="selfcheck-output" class="selfcheck-output" hidden></pre>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>六项修复：字段按语义标注 · 初始化按水合完成 · 保存按提交成功判定 ·
+       作用域按表单标识 · 滚动按焦点跟随 · 覆盖按用户编辑优先</p>
+  </footer>
+
+  <script src="login.js" defer></script>
+</body>
+</html>
